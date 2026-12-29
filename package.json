@@ -1,0 +1,23 @@
+{
+  "name": "dark-mode-userscript",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Userscript that dims, warms or darkens every website and leaves dark ones alone.",
+  "license": "GPL-3.0-only",
+  "author": "lucasvhol",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasvhol/dark-mode-userscript.git"
+  },
+  "type": "module",
+  "scripts": {
+    "check": "node --check dark-mode.user.js",
+    "test": "npm run check && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

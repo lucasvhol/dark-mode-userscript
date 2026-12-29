@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Dark Mode Userscript</title>
+  <!-- Tile: amber fill with a dark border -->
+  <rect x="3.16" y="3.16" width="121.68" height="121.68" rx="23.43" fill="#f5a524" stroke="#1f2429" stroke-width="6.31"/>
+  <!-- Browser window -->
+  <g fill="none" stroke="#1f2429" stroke-width="6.31">
+    <rect x="21" y="25" width="86" height="78" rx="11"/>
+    <path d="M21 45.5H107"/>
+  </g>
+  <g fill="#1f2429">
+    <circle cx="34" cy="35.4" r="3.2"/>
+    <circle cx="44" cy="35.4" r="3.2"/>
+    <!-- Night inside it -->
+    <path d="M59.73 55.69A20 20 0 1 0 82.15 79.23A16.5 16.5 0 0 1 59.73 55.69z"/>
+  </g>
+</svg>
