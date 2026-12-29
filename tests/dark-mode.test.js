@@ -137,6 +137,39 @@ test('text over pictures stays readable', async () => {
   await p.close();
 });
 
+// Each photo is drawn in another way. The URLs have no picture extension, as with image handlers (.aspx).
+routes.set('/photo.aspx?id=1', { type: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><rect width="200" height="120" fill="#c03020"/></svg>' });
+const PHOTO = 'url("/photo.aspx?id=1")';
+const carriers = {
+  'news card: ::before photo, ::after shade, white text in a dark-text card': ['#x{position:relative;overflow:hidden;background:#fff;color:#333}#x::before,#x::after{content:"";position:absolute;inset:0}#x::before{background:var(--cover)}#x::after{background:linear-gradient(#0003,#0009)}#x span{position:relative;z-index:1;color:#fff}', `<div id="x" style='--cover:${PHOTO}'><a href="#"><span>Title</span></a></div>`, 'keep', null],
+  '::before photo with dark text on it': [`#x{position:relative}#x::before{content:"";position:absolute;inset:0;z-index:-1;background:${PHOTO}}`, '<div id="x">Title</div>', null, null],
+  '::before photo above dark text': [`#x{height:auto}#x::before{content:"";display:block;padding-top:40%;background:${PHOTO}}`, '<div id="x"><p style="height:90px">Title</p></div>', null, 'before'],
+  '::after photo placed by an outer element': [`#o{position:relative;height:300px}#x{height:20px}#x::after{content:"";position:absolute;left:300px;top:20px;width:200px;height:120px;background:${PHOTO}}`, '<div id="o"><div id="x">Title</div></div>', null, 'after'],
+  'small ::before icon': [`#x::before{content:"";display:block;width:24px;height:24px;background:${PHOTO}}`, '<div id="x"></div>', null, null],
+  'dark area with a small ::before icon': [`#x{background:#111;color:#eee}#x::before{content:"";display:block;width:24px;height:24px;background:${PHOTO}}`, '<div id="x">Title</div>', 'keep', null],
+  'background photo, white text in a dark-text element': [`#x{color:#333;background:${PHOTO}}#x b{color:#fff}`, '<div id="x"><b>Title</b></div>', 'keep', null],
+  'background photo on a link with only text': [`#x{display:block;color:#fff;background:${PHOTO}}`, '<a id="x" href="#">Title</a>', 'keep', null],
+  'content: url() on an element': [`#x{content:${PHOTO}}`, '<div id="x"></div>', 'keep', null],
+};
+test('photos keep their colours however they are drawn', { concurrency: 6 }, async (t) => {
+  await Promise.all(Object.entries(carriers).map(([name, [css, body, mark, photo]]) => t.test(name, async () => {
+    const p = await open(page(`body{background:#fff}#x{width:240px;height:140px}${css}`, { body: body + TEXT }));
+    assert.equal(await p.mark('#x'), mark);
+    assert.equal(await p.tab.evaluate(() => document.querySelector('#x').dataset.xdmPhoto ?? null), photo);
+    if (photo) assert.equal(await p.tab.evaluate((s) => getComputedStyle(document.querySelector('#x'), s).filter, `::${photo}`), UNDO);
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  })));
+});
+
+test('raster pictures in <object> and <embed> keep their colours, SVG drawings do not', async () => {
+  const p = await open(page('body{background:#fff}', { body: `<object id="o" type="image/gif"></object><embed id="e" type="image/png"><object id="s" type="image/svg+xml"></object>${TEXT}` }));
+  assert.equal(await p.filterOf('#o'), UNDO);
+  assert.equal(await p.filterOf('#e'), UNDO);
+  assert.equal(await p.filterOf('#s'), 'none');
+  await p.close();
+});
+
 test('a dark area with fixed elements inside is left alone, because a filter would move them', async () => {
   const p = await open(page('body{background:#fff}header{background:#111;color:#fff;height:80px}header i{position:fixed;inset:0;display:none}', { body: `<header>menu<i></i></header>${TEXT}` }));
   assert.equal(await p.mark('header'), null);

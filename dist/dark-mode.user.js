@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dark Mode Userscript
 // @namespace    https://github.com/lucasvhol/dark-mode-userscript
-// @version      1.0.2
+// @version      1.0.3
 // @author       lucasvhol
 // @description  Dims, warms or darkens every website, and leaves the ones that are already dark alone.
 // @license      GPL-3.0
@@ -295,7 +295,8 @@ function filterValue(mode, day) {
 // Pictures that are really text (formulas): these should be inverted with the page.
 const TEXT_IMAGES = 'img[alt="[公式]"], img[alt="inline_formula"], .mwe-math-fallback-image-inline, .mwe-math-fallback-image-display, img.latex, img[src*="latex.php"], [data-xdm="ink"]';
 // Video players in frames, which this script doesn't run in.
-const EMBEDS = 'image, input[type="image"], iframe[allowfullscreen], iframe[allow*="fullscreen"]';
+// Pictures in <object> and <embed>, but not SVG: those are mostly line drawings, better inverted.
+const EMBEDS = 'image, input[type="image"], :is(object, embed)[type^="image/"]:not([type*="svg"]), iframe[allowfullscreen], iframe[allow*="fullscreen"]';
 const SITE_EXCLUDES = [
     [/\.bilibili\.com$/, '.bpx-player-container[data-screen="web"]'],
     [/\.huya\.com$/, '#player-wrap[style="height: 100%;"], .player-loading, .sidebar-show, #player-ctrl-wrap'],
@@ -313,6 +314,7 @@ ${exclude} > * {--xdm-media: none;}
 ${TEXT_IMAGES} {--xdm-media: none;}
 [data-xdm="keep"] {filter: ${undo} !important; --xdm-media: none;}
 [data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${undo};}
+[data-xdm-photo="before"]::before, [data-xdm-photo="after"]::after {filter: var(--xdm-media, none) !important;}
 [data-xdm-z] {z-index: var(--xdm-z) !important;}
 [data-xdm-z=""] {position: relative !important; inset: auto !important;}
 :is(dialog:modal, :popover-open)[data-xdm="keep"] {filter: none !important;}
@@ -375,7 +377,7 @@ function refresh() {
 
 // ───────────────────────────── Elements in invert mode ─────────────────────────────
 // Finds what shouldn't be inverted but can't be selected with CSS: areas that are dark already
-// (code blocks, dark headers), photos set as CSS backgrounds, white text on photos, and light boxes
+// (code blocks, dark headers), photos set as CSS backgrounds, also of ::before and ::after, white text on photos, and light boxes
 // inside of those. Also finds pictures that should be inverted: dark see-through logos, and light
 // ones with dark text on top. Styles are read in idle time and sizes come from an
 // IntersectionObserver, so elements far from the window cost next to nothing.
@@ -387,7 +389,9 @@ const scanner = (() => {
     const idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 500 }) : fn => setTimeout(() => fn({ timeRemaining: () => 0, didTimeout: true }), 50);
     const roots = new Set(); // shadow roots found so far
     let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude;
-    const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'img' (left alone by the selectors) | 'hidden'
+    const PSEUDO = ['before', 'after'];
+    const painted = new WeakSet(); // elements with a picture in ::before or ::after
+    const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'pseudo' (nothing but the picture in ::before or ::after) | 'img' (left alone by the selectors) | 'hidden'
 
     const mutations = new MutationObserver(records => {
         for (const { addedNodes } of records) for (const node of addedNodes) if (node.nodeType === 1) queue.push(node);
@@ -403,6 +407,7 @@ const scanner = (() => {
             if (found) marks.push(typeof found === 'string' ? [target, found] : found);
         }
         for (const [el, mark] of marks) {
+            if (PSEUDO.includes(mark)) { el.dataset.xdmPhoto = mark; continue; }
             if (mark === 'keep') {
                 if (el.dataset.xdm) continue;
                 if (nearestMark(el) === 'keep') continue; // its parent was marked just now
@@ -431,7 +436,7 @@ const scanner = (() => {
     // Returns false if the element's children don't need a look.
     function classify(el) {
         if (SKIP.test(el.tagName)) return false;
-        if (el.firstChild && !el.firstElementChild && INLINE.test(el.tagName)) return false; // a bit of text; about half of a typical page
+        if (el.firstChild && !el.firstElementChild && INLINE.test(el.tagName) && el.tagName !== 'A') return false; // a bit of text; about half of a typical page. Links can be whole tiles.
         if (el.shadowRoot) addRoot(el.shadowRoot);
         if (el.matches(exclude)) {
             if (!MEDIA_TAG.test(el.tagName) || el.tagName === 'IMG') watch(el, 'img');
@@ -444,7 +449,10 @@ const scanner = (() => {
             seen.delete(el);
             return false;
         }
-        if (style.backgroundImage.includes('url(') && !FORM.test(el.tagName) && el !== document.body) watch(el, 'photo');
+        const hasPainted = el !== document.body && PSEUDO.some(side => isPainted(getComputedStyle(el, '::' + side)));
+        hasPainted ? painted.add(el) : painted.delete(el);
+        if (hasPainted) watch(el, 'pseudo'); // unless there is more to it, below
+        if ((style.backgroundImage.includes('url(') || style.content.includes('url(')) && !FORM.test(el.tagName) && el !== document.body) watch(el, 'photo');
         else {
             const [light, alpha] = ownBackground(style);
             if (alpha > .9 && el !== document.body) {
@@ -457,6 +465,11 @@ const scanner = (() => {
 
     // Returns the mark for the element, or [other element, mark]
     function decide(el, kind, box) {
+        const picture = painted.has(el) && decidePainted(el, box);
+        return picture === 'keep' ? picture : decideOwn(el, kind, box) || picture;
+    }
+    function decideOwn(el, kind, box) {
+        if (kind === 'pseudo') return;
         const { width, height } = box, area = width * height;
         if (kind === 'hidden') { queue.push(el); return; }
         if (kind === 'img') {
@@ -464,15 +477,57 @@ const scanner = (() => {
             return el.tagName === 'IMG' && isDarkLogo(el) ? 'ink' : area >= MIN_PHOTO_AREA && nearestMark(el) !== 'keep' && textOver(el, box);
         }
         const around = nearestMark(el);
+        if (kind === 'photo') return around !== 'keep' && area >= MIN_PHOTO_AREA && decidePhoto(el, box);
         if (kind === 'light') return around === 'keep' && area >= MIN_AREA / 4 && canFilter(el, box) && 'flip';
         if (around) return;
         if (kind === 'scrim') return width >= innerWidth * .9 && height >= innerHeight * .9 && 'keep'; // dims the page behind a dialog
         if (kind === 'dark') return area >= MIN_AREA && height >= 32 && canFilter(el, box) && 'keep';
-        if (area < MIN_PHOTO_AREA) return;
+    }
+    function decidePhoto(el, box) {
         // Pictures with dark text on them are light textures: these are better inverted.
-        if (el.textContent.trim()) return parseColor(getComputedStyle(el).color)[0] > .6 && canFilter(el, box) && 'keep';
+        const text = textTone(el, box);
+        if (text) return text === 'light' && canFilter(el, box) && 'keep';
         const over = textOver(el, box);
         return over ? over !== 'ink' && over : canFilter(el, box) && 'keep';
+    }
+
+    const isPainted = style => style.content !== 'none' && style.backgroundImage.includes('url(');
+    // A picture in ::before or ::after. Where it fills the element, the element is treated like any other photo.
+    // Otherwise, or where the element can't have a filter, only the picture itself gets one.
+    function decidePainted(el, box) {
+        if (nearestMark(el) === 'keep') return;
+        for (const side of PSEUDO) {
+            const style = getComputedStyle(el, '::' + side);
+            const area = isPainted(style) && pseudoBox(el, side, style, box);
+            if (!area || area.width * area.height < MIN_PHOTO_AREA) continue;
+            // A filter on the element would move a picture that is placed relative to something further out.
+            const fills = area.width * area.height >= box.width * box.height * .8 && (style.position !== 'absolute' || area.parent === el);
+            const text = textTone(el, area);
+            if (text) {
+                if (text === 'light' && fills && canFilter(el, box)) return 'keep';
+                continue;
+            }
+            const over = textOver(el, area);
+            if (over === 'ink') continue;
+            return over || (fills && canFilter(el, box) ? 'keep' : [el, side]);
+        }
+    }
+    // Pseudo-elements can't be measured, so work it out from their computed style. Transforms are not counted.
+    function pseudoBox(el, side, style, box) {
+        const px = name => parseFloat(style[name]) || 0;
+        if (style.position === 'fixed') return;
+        let width = px('width'), height = px('height'), { left, top } = box, parent = el;
+        if (style.boxSizing !== 'border-box') { // the height often comes from padding alone, to keep the proportions
+            width += px('paddingLeft') + px('paddingRight') + px('borderLeftWidth') + px('borderRightWidth');
+            height += px('paddingTop') + px('paddingBottom') + px('borderTopWidth') + px('borderBottomWidth');
+        }
+        if (style.position === 'absolute') {
+            while (parent.parentElement && getComputedStyle(parent).position === 'static') parent = parent.parentElement;
+            const outer = parent.getBoundingClientRect();
+            left = outer.left + parent.clientLeft + px('left') + px('marginLeft');
+            top = outer.top + parent.clientTop + px('top') + px('marginTop');
+        } else if (side === 'after') top = box.bottom - height;
+        return { left, top, width, height, right: left + width, bottom: top + height, parent };
     }
 
     // Text laid over a picture. If it is light, the box around both has to stay as it is;
@@ -484,8 +539,13 @@ const scanner = (() => {
             if (width * height > box.width * box.height * 1.25) break;
             around = el;
         }
-        if (!around) return;
-        const texts = document.createTreeWalker(around, NodeFilter.SHOW_TEXT);
+        const text = around && textTone(around, box);
+        if (text === 'dark') return 'ink';
+        if (text && canFilter(around, around.getBoundingClientRect())) return [around, 'keep'];
+    }
+    // Is the visible text of an element that lies within the box light or dark? undefined = there is none.
+    function textTone(el, box) {
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         let light = 0, dark = 0;
         for (let node, i = 0; i < 40 && light + dark < 6 && (node = texts.nextNode()); i++) {
             if (!node.data.trim() || SKIP.test(node.parentElement.tagName)) continue;
@@ -493,8 +553,7 @@ const scanner = (() => {
             if (r.width < 2 || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) continue;
             parseColor(getComputedStyle(node.parentElement).color)[0] > .6 ? light++ : dark++;
         }
-        if (dark > light) return 'ink';
-        if (light && canFilter(around, around.getBoundingClientRect())) return [around, 'keep'];
+        if (light + dark) return dark > light ? 'dark' : 'light';
     }
 
     // A filter changes how positioned elements inside are placed and stacked. Leave the element alone if that could show.

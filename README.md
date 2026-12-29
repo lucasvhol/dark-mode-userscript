@@ -41,7 +41,7 @@ Your manager checks this repository for updates on its own.
 | Area | What you get |
 | :--- | :--- |
 | **Theme detection** | Finds dark pages by looking at them, not by guessing from class names. Notices when a site changes its theme later, and remembers the answer so the next visit starts without a flash. |
-| **Pictures** | Photos and videos keep their colors in Invert, including CSS backgrounds and pictures inside web components. Icons and dark see-through logos are inverted, so they stay visible. |
+| **Pictures** | Photos and videos keep their colors in Invert, including CSS backgrounds, `::before` and `::after` pictures, and pictures inside web components. Icons and dark see-through logos are inverted, so they stay visible. |
 | **Dark areas** | Code blocks, dark headers and dark sections stay dark instead of turning into bright boxes. |
 | **Text over pictures** | Captions and hero titles stay readable. |
 | **Dialogs** | Modal dialogs and popovers are filtered too. Videos in fullscreen are shown as they are. |

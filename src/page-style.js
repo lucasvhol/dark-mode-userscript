@@ -22,7 +22,8 @@ function filterValue(mode, day) {
 // Pictures that are really text (formulas): these should be inverted with the page.
 const TEXT_IMAGES = 'img[alt="[公式]"], img[alt="inline_formula"], .mwe-math-fallback-image-inline, .mwe-math-fallback-image-display, img.latex, img[src*="latex.php"], [data-xdm="ink"]';
 // Video players in frames, which this script doesn't run in.
-const EMBEDS = 'image, input[type="image"], iframe[allowfullscreen], iframe[allow*="fullscreen"]';
+// Pictures in <object> and <embed>, but not SVG: those are mostly line drawings, better inverted.
+const EMBEDS = 'image, input[type="image"], :is(object, embed)[type^="image/"]:not([type*="svg"]), iframe[allowfullscreen], iframe[allow*="fullscreen"]';
 const SITE_EXCLUDES = [
     [/\.bilibili\.com$/, '.bpx-player-container[data-screen="web"]'],
     [/\.huya\.com$/, '#player-wrap[style="height: 100%;"], .player-loading, .sidebar-show, #player-ctrl-wrap'],
@@ -40,6 +41,7 @@ ${exclude} > * {--xdm-media: none;}
 ${TEXT_IMAGES} {--xdm-media: none;}
 [data-xdm="keep"] {filter: ${undo} !important; --xdm-media: none;}
 [data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${undo};}
+[data-xdm-photo="before"]::before, [data-xdm-photo="after"]::after {filter: var(--xdm-media, none) !important;}
 [data-xdm-z] {z-index: var(--xdm-z) !important;}
 [data-xdm-z=""] {position: relative !important; inset: auto !important;}
 :is(dialog:modal, :popover-open)[data-xdm="keep"] {filter: none !important;}
