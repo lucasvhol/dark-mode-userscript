@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dark Mode Userscript
 // @namespace    https://github.com/lucasvhol/dark-mode-userscript
-// @version      1.0.1
+// @version      1.0.2
 // @author       lucasvhol
 // @description  Dims, warms or darkens every website, and leaves the ones that are already dark alone.
 // @license      GPL-3.0
@@ -186,6 +186,8 @@
             covered += (1 - covered) * a;
             if (covered > .95) return { light: light / covered, source: el };
         }
+        // Below a short <body> there is only <html>. If that has no background, the browser fills the window with the body's.
+        if (!covered && start === document.documentElement && document.body) return backdropOf(document.body);
         return { light: light + (1 - covered) * (usesDarkCanvas() ? .07 : 1), source: null };
     }
 
