@@ -1,0 +1,12 @@
+[
+  "settings.js",
+  "time-of-day.js",
+  "colors.js",
+  "page-theme.js",
+  "page-style.js",
+  "elements.js",
+  "watcher.js",
+  "menu.js",
+  "settings-panel.js",
+  "main.js"
+]

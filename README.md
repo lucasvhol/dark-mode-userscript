@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/lucasvhol/dark-mode-userscript/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lucasvhol/dark-mode-userscript/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/github/license/lucasvhol/dark-mode-userscript?color=f5a524)](LICENSE)
-[![Userscript](https://img.shields.io/badge/Userscript-install-f5a524)](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dark-mode.user.js)
+[![Userscript](https://img.shields.io/badge/Userscript-install-f5a524)](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dist/dark-mode.user.js)
 [![Last commit](https://img.shields.io/github/last-commit/lucasvhol/dark-mode-userscript?color=1f2429)](https://github.com/lucasvhol/dark-mode-userscript/commits/main)
 
 [Install](#quick-install) · [Modes](#modes) · [Features](#features) · [Settings](#settings) · [How it works](#how-it-works) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
@@ -27,7 +27,7 @@ Everything is set in a small panel with a live preview. Nothing leaves your brow
 2. On Chrome or Edge, turn on **Allow user scripts** for the manager in `chrome://extensions` → **Details**.
 3. Open this link and confirm:
 
-   **[Install Dark Mode Userscript](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dark-mode.user.js)**
+   **[Install Dark Mode Userscript](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dist/dark-mode.user.js)**
 
 4. Reload the tabs you already have open.
 
@@ -131,26 +131,42 @@ Open the settings and press **Reset settings** at the bottom. Your saved sites a
 
 ## Development
 
-The script is a single file with no build step. Tests run it at document start in your installed Chrome, because theme detection needs a browser that really lays out the page.
+`scripts/build.py` joins the files in `src/` into `dist/dark-mode.user.js`. Edit `src/`, never `dist/`: the build overwrites it. The built file is committed so it can be installed straight from GitHub. Tests run it at document start in your installed Chrome, because theme detection needs a browser that really lays out the page.
 
 ```bash
 npm install
-npm test          # syntax check plus browser tests (CI runs this)
+python scripts/build.py          # rebuild dist/
+python scripts/build.py --check  # verify the built file is current (CI)
+npm test                         # syntax check plus browser tests
 ```
 
 | Path | Purpose |
 |---|---|
-| `dark-mode.user.js` | The userscript, also the install and update URL |
-| `tests/dark-mode.test.mjs` | Small pages with one hard case each: theme detection, elements in Invert, the settings panel |
+| `src/modules.json` | Module list and order; add new files here |
+| `src/header.js` | Metadata block and credits |
+| `src/settings.js` | Defaults, storage and validation, rules per site |
+| `src/time-of-day.js` | Day and night: which mode and values apply now |
+| `src/colors.js` | Colour parsing |
+| `src/page-theme.js` | Decides whether the page is already dark |
+| `src/page-style.js` | The page filter and its stylesheet |
+| `src/elements.js` | Scans elements in Invert mode |
+| `src/watcher.js` | When to look at the page again |
+| `src/menu.js`, `src/settings-panel.js` | Userscript menu and settings panel |
+| `src/main.js` | Entry point |
+| `dist/dark-mode.user.js` | The built userscript, also the install and update URL |
+| `scripts/build.py` | Joins `src/` into `dist/` |
+| `tests/dark-mode.test.js` | Small pages with one hard case each: theme detection, elements in Invert, the settings panel |
 | `assets/` | Project icon, SVG source and PNGs |
-| `.github/workflows/ci.yml` | Runs the tests on every push and pull request |
+| `.github/workflows/ci.yml` | Checks that `dist/` is current and runs the tests on every push and pull request |
+
+All modules share one function scope, so a name declared in one is visible in the others.
 
 Rules for contributors:
 
 - Read styles and sizes in idle time or right before a frame, never in a loop that also writes to the page.
 - Don't put a filter on an element without `canFilter()`. Filters move fixed elements and trap menus.
 - Add a page to the tests for every site that was judged wrong.
-- Bump `@version` in the header and `version` in `package.json` together.
+- Bump `version` in `package.json`; the build copies it to the header.
 
 ## Credits
 
