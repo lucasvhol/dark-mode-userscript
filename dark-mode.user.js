@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dark Mode Userscript
 // @namespace    https://github.com/lucasvhol/dark-mode-userscript
-// @version      1.0.0
+// @version      1.0.1
 // @author       lucasvhol
 // @description  Dims, warms or darkens every website, and leaves the ones that are already dark alone.
 // @license      GPL-3.0
@@ -690,11 +690,12 @@ body {scrollbar-color: auto;}${elementCss()}`;
     let menuIds = [], menuLabels = '';
     function updateMenu() {
         const reason = pausedReason();
-        const items = [['⚙️ Settings', openPanel]];
-        if (reason === 'off') items.push([`▶️ Turn on for ${HOST}`, () => setSiteRule('auto')]);
-        else if (reason === 'dark') items.push([`▶️ Turn on for ${HOST} (skipped: already dark)`, () => setSiteRule('on')]);
-        else items.push([`⏸️ Turn off for ${HOST}`, () => setSiteRule('off')]);
-        items.push([`🌗 Mode: ${MODES[currentMode()]} (click to change)`, () => setCurrentMode(currentMode() % 3 + 1)]);
+        const items = [['Settings', openPanel]];
+        if (reason === 'off') items.push([`Turn on for ${HOST}`, () => setSiteRule('auto')]);
+        else if (reason === 'dark') items.push([`Turn on for ${HOST} (skipped: already dark)`, () => setSiteRule('on')]);
+        else items.push([`Turn off for ${HOST}`, () => setSiteRule('off')]);
+        const nextMode = currentMode() % 3 + 1;
+        items.push([`Mode: ${MODES[currentMode()]} (switch to ${MODES[nextMode]})`, () => setCurrentMode(nextMode)]);
 
         const labels = items.map(i => i[0]).join('\n');
         if (labels === menuLabels) return;
