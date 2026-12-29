@@ -13,6 +13,11 @@ const DEFAULTS = {
     keepHues: true,
     times: '6:00|18:00',    // 'day start|night start'
     dayNight: '',           // 'day mode|night mode', empty = same mode all day
+    // Experimental
+    cover: false,           // hide the page while it loads
+    coverWait: '2',         // for at most this many seconds
+    contrast: '100',
+    photos: '100',          // brightness of pictures in invert mode
 };
 const MODES = [null, 'Dim', 'Warm', 'Invert'];
 
@@ -26,7 +31,7 @@ function loadSettings() {
     for (const name in DEFAULTS) cfg[name] = GM_getValue(name) ?? structuredClone(DEFAULTS[name]);
     if (!MODES[cfg.mode]) cfg.mode = DEFAULTS.mode;
     if (!isValidSelector(cfg.exclude)) cfg.exclude = DEFAULTS.exclude;
-    for (const name of ['dim', 'warm', 'invert']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
+    for (const name of ['dim', 'warm', 'invert', 'coverWait', 'contrast', 'photos']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
     if (!isNumberList(cfg.dayNight, 2) || !cfg.dayNight.split('|').every(m => MODES[m])) cfg.dayNight = '';
     if (!cfg.times.split('|').every(t => /^\d{1,2}(:\d{1,2})?$/.test(t)) || cfg.times.split('|').length !== 2) cfg.times = DEFAULTS.times;
 }

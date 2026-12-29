@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dark Mode Userscript
 // @namespace    https://github.com/lucasvhol/dark-mode-userscript
-// @version      1.0.2
+// @version      1.1.0
 // @author       lucasvhol
 // @description  Dims, warms or darkens every website, and leaves the ones that are already dark alone.
 // @license      GPL-3.0
@@ -44,6 +44,11 @@ const DEFAULTS = {
     keepHues: true,
     times: '6:00|18:00',    // 'day start|night start'
     dayNight: '',           // 'day mode|night mode', empty = same mode all day
+    // Experimental
+    cover: false,           // hide the page while it loads
+    coverWait: '2',         // for at most this many seconds
+    contrast: '100',
+    photos: '100',          // brightness of pictures in invert mode
 };
 const MODES = [null, 'Dim', 'Warm', 'Invert'];
 
@@ -57,7 +62,7 @@ function loadSettings() {
     for (const name in DEFAULTS) cfg[name] = GM_getValue(name) ?? structuredClone(DEFAULTS[name]);
     if (!MODES[cfg.mode]) cfg.mode = DEFAULTS.mode;
     if (!isValidSelector(cfg.exclude)) cfg.exclude = DEFAULTS.exclude;
-    for (const name of ['dim', 'warm', 'invert']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
+    for (const name of ['dim', 'warm', 'invert', 'coverWait', 'contrast', 'photos']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
     if (!isNumberList(cfg.dayNight, 2) || !cfg.dayNight.split('|').every(m => MODES[m])) cfg.dayNight = '';
     if (!cfg.times.split('|').every(t => /^\d{1,2}(:\d{1,2})?$/.test(t)) || cfg.times.split('|').length !== 2) cfg.times = DEFAULTS.times;
 }
@@ -251,6 +256,9 @@ function check() {
         if (!blank || isSettled()) lastCheck = performance.now(); // no throttling before the first content, or it would flash
         if (loadedAt !== Infinity && !blank) remember(siteIsDark);
         if (blank && document.readyState === 'loading') scheduleCheck(); // next frame
+        refresh();
+        liftCoverWhenReady(blank);
+        return;
     }
     refresh();
 }
@@ -262,7 +270,7 @@ function scheduleCheck() {
     setTimeoutOrNow(() => requestAnimationFrame(() => {
         checkPending = false;
         check();
-    }), lastCheck + 250 - performance.now());
+    }), lastCheck + (cover === 'on' ? 50 : 250) - performance.now());
 }
 const setTimeoutOrNow = (fn, ms) => ms > 0 ? setTimeout(fn, ms) : fn();
 function scheduleCheckTwice() { // the second one is for colours that fade in
@@ -286,6 +294,10 @@ function pausedReason() {
 }
 
 function filterValue(mode, day) {
+    const [contrast] = numbers('contrast');
+    return modeFilter(mode, day) + (contrast === 100 ? '' : ` contrast(${contrast}%)`);
+}
+function modeFilter(mode, day) {
     if (mode === 1) return `brightness(${numbers('dim')[day ? 0 : 1]}%)`;
     const warm = numbers('warm');
     if (mode === 2) return `brightness(${warm[day ? 0 : 2]}%) sepia(${warm[day ? 1 : 3]}%)`;
@@ -295,24 +307,32 @@ function filterValue(mode, day) {
 // Pictures that are really text (formulas): these should be inverted with the page.
 const TEXT_IMAGES = 'img[alt="[公式]"], img[alt="inline_formula"], .mwe-math-fallback-image-inline, .mwe-math-fallback-image-display, img.latex, img[src*="latex.php"], [data-xdm="ink"]';
 // Video players in frames, which this script doesn't run in.
-const EMBEDS = 'image, input[type="image"], iframe[allowfullscreen], iframe[allow*="fullscreen"]';
+// Pictures in <object> and <embed>, but not SVG: those are mostly line drawings, better inverted.
+const EMBEDS = 'image, input[type="image"], :is(object, embed)[type^="image/"]:not([type*="svg"]), iframe[allowfullscreen], iframe[allow*="fullscreen"]';
 const SITE_EXCLUDES = [
     [/\.bilibili\.com$/, '.bpx-player-container[data-screen="web"]'],
     [/\.huya\.com$/, '#player-wrap[style="height: 100%;"], .player-loading, .sidebar-show, #player-ctrl-wrap'],
 ].filter(([host]) => host.test(location.hostname)).map(([, selector]) => ', ' + selector).join('');
 const excludeSelector = () => `:is(${cfg.exclude}, ${EMBEDS}${SITE_EXCLUDES})`;
 
+// Brings a picture back to its real colours, dimmed first if that is set.
+const photoDim = () => numbers('photos')[0] === 100 ? '' : `brightness(${numbers('photos')[0]}%)`;
+const undoFilter = () => `invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''}`;
+const mediaFilter = () => `${photoDim()} ${undoFilter()}`.trim();
+
 // Rules for what sits inside the inverted page. They are also used in shadow roots.
 // --xdm-media is inherited and holds the filter that brings a picture back to its real colours
 // at that place in the page, or none where that has been done already.
 function elementCss() {
-    const undo = `invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''}`, exclude = excludeSelector();
+    const undo = undoFilter(), media = mediaFilter(), exclude = excludeSelector();
     return `
 ${exclude} {filter: var(--xdm-media, none) !important;}
 ${exclude} > * {--xdm-media: none;}
 ${TEXT_IMAGES} {--xdm-media: none;}
-[data-xdm="keep"] {filter: ${undo} !important; --xdm-media: none;}
-[data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${undo};}
+[data-xdm="keep"] {filter: ${undo} !important; --xdm-media: ${photoDim() || 'none'};}
+[data-xdm="keep"][data-xdm-picture] {filter: ${media} !important; --xdm-media: none;}
+[data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${media};}
+[data-xdm-photo="before"]::before, [data-xdm-photo="after"]::after {filter: var(--xdm-media, none) !important;}
 [data-xdm-z] {z-index: var(--xdm-z) !important;}
 [data-xdm-z=""] {position: relative !important; inset: auto !important;}
 :is(dialog:modal, :popover-open)[data-xdm="keep"] {filter: none !important;}
@@ -329,7 +349,7 @@ html {filter: ${filter} !important;${isFirefox ? ' background-image: url();' : '
 :is(dialog:modal, :popover-open) {filter: ${filter} !important;}`; // these are drawn above the page, out of its filter's reach
     if (mode === 3) {
         css += `
-html, :is(dialog:modal, :popover-open) {--xdm-media: invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''};}
+html, :is(dialog:modal, :popover-open) {--xdm-media: ${mediaFilter()};}
 html {text-shadow: 0 0 0 !important; scrollbar-color: #3f4752 #22272e !important;}
 body {scrollbar-color: auto;}${elementCss()}`;
         if (/\.bilibili\.com$/.test(location.hostname) && location.hostname !== 'search.bilibili.com') css += '\n* {font-weight: bold !important;}';
@@ -365,7 +385,7 @@ function refresh() {
     if (siteRule() !== 'off') start();
     if (document.documentElement && running) {
         const active = !pausedReason();
-        applyCss(active ? pageCss() : '');
+        applyCss((active ? pageCss() : '') + coverCss());
         active && currentMode() === 3 ? scanner.start() : scanner.stop();
     }
     armDayNightTimer();
@@ -375,7 +395,7 @@ function refresh() {
 
 // ───────────────────────────── Elements in invert mode ─────────────────────────────
 // Finds what shouldn't be inverted but can't be selected with CSS: areas that are dark already
-// (code blocks, dark headers), photos set as CSS backgrounds, white text on photos, and light boxes
+// (code blocks, dark headers), photos set as CSS backgrounds, also of ::before and ::after, white text on photos, and light boxes
 // inside of those. Also finds pictures that should be inverted: dark see-through logos, and light
 // ones with dark text on top. Styles are read in idle time and sizes come from an
 // IntersectionObserver, so elements far from the window cost next to nothing.
@@ -387,7 +407,10 @@ const scanner = (() => {
     const idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 500 }) : fn => setTimeout(() => fn({ timeRemaining: () => 0, didTimeout: true }), 50);
     const roots = new Set(); // shadow roots found so far
     let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude;
-    const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'img' (left alone by the selectors) | 'hidden'
+    const PSEUDO = ['before', 'after'];
+    const painted = new WeakSet(); // elements with a picture in ::before or ::after
+    const pictures = new WeakSet(); // elements marked because of a picture, not because they are dark
+    const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'pseudo' (nothing but the picture in ::before or ::after) | 'img' (left alone by the selectors) | 'hidden'
 
     const mutations = new MutationObserver(records => {
         for (const { addedNodes } of records) for (const node of addedNodes) if (node.nodeType === 1) queue.push(node);
@@ -399,16 +422,21 @@ const scanner = (() => {
         for (const { target, isIntersecting, boundingClientRect: box } of entries) {
             if (!isIntersecting) continue;
             visibility.unobserve(target);
-            const found = on && target.isConnected && decide(target, candidates.get(target), box);
-            if (found) marks.push(typeof found === 'string' ? [target, found] : found);
+            const kind = candidates.get(target), found = on && target.isConnected && decide(target, kind, box);
+            if (!found) continue;
+            const [el, mark] = typeof found === 'string' ? [target, found] : found;
+            kind === 'dark' || kind === 'scrim' ? pictures.delete(el) : pictures.add(el);
+            marks.push([el, mark]);
         }
         for (const [el, mark] of marks) {
+            if (PSEUDO.includes(mark)) { el.dataset.xdmPhoto = mark; continue; }
             if (mark === 'keep') {
                 if (el.dataset.xdm) continue;
                 if (nearestMark(el) === 'keep') continue; // its parent was marked just now
                 for (const inner of el.querySelectorAll('[data-xdm]')) delete inner.dataset.xdm;
             }
             el.dataset.xdm = mark;
+            pictures.has(el) ? el.dataset.xdmPicture = '' : delete el.dataset.xdmPicture;
             if (mark === 'keep') { // now light boxes inside matter
                 for (const inner of el.getElementsByTagName('*')) seen.delete(inner);
                 queue.push(...el.children);
@@ -431,7 +459,7 @@ const scanner = (() => {
     // Returns false if the element's children don't need a look.
     function classify(el) {
         if (SKIP.test(el.tagName)) return false;
-        if (el.firstChild && !el.firstElementChild && INLINE.test(el.tagName)) return false; // a bit of text; about half of a typical page
+        if (el.firstChild && !el.firstElementChild && INLINE.test(el.tagName) && el.tagName !== 'A') return false; // a bit of text; about half of a typical page. Links can be whole tiles.
         if (el.shadowRoot) addRoot(el.shadowRoot);
         if (el.matches(exclude)) {
             if (!MEDIA_TAG.test(el.tagName) || el.tagName === 'IMG') watch(el, 'img');
@@ -444,7 +472,10 @@ const scanner = (() => {
             seen.delete(el);
             return false;
         }
-        if (style.backgroundImage.includes('url(') && !FORM.test(el.tagName) && el !== document.body) watch(el, 'photo');
+        const hasPainted = el !== document.body && PSEUDO.some(side => isPainted(getComputedStyle(el, '::' + side)));
+        hasPainted ? painted.add(el) : painted.delete(el);
+        if (hasPainted) watch(el, 'pseudo'); // unless there is more to it, below
+        if ((style.backgroundImage.includes('url(') || style.content.includes('url(')) && !FORM.test(el.tagName) && el !== document.body) watch(el, 'photo');
         else {
             const [light, alpha] = ownBackground(style);
             if (alpha > .9 && el !== document.body) {
@@ -457,6 +488,11 @@ const scanner = (() => {
 
     // Returns the mark for the element, or [other element, mark]
     function decide(el, kind, box) {
+        const picture = painted.has(el) && decidePainted(el, box);
+        return picture === 'keep' ? picture : decideOwn(el, kind, box) || picture;
+    }
+    function decideOwn(el, kind, box) {
+        if (kind === 'pseudo') return;
         const { width, height } = box, area = width * height;
         if (kind === 'hidden') { queue.push(el); return; }
         if (kind === 'img') {
@@ -464,15 +500,57 @@ const scanner = (() => {
             return el.tagName === 'IMG' && isDarkLogo(el) ? 'ink' : area >= MIN_PHOTO_AREA && nearestMark(el) !== 'keep' && textOver(el, box);
         }
         const around = nearestMark(el);
+        if (kind === 'photo') return around !== 'keep' && area >= MIN_PHOTO_AREA && decidePhoto(el, box);
         if (kind === 'light') return around === 'keep' && area >= MIN_AREA / 4 && canFilter(el, box) && 'flip';
         if (around) return;
         if (kind === 'scrim') return width >= innerWidth * .9 && height >= innerHeight * .9 && 'keep'; // dims the page behind a dialog
         if (kind === 'dark') return area >= MIN_AREA && height >= 32 && canFilter(el, box) && 'keep';
-        if (area < MIN_PHOTO_AREA) return;
+    }
+    function decidePhoto(el, box) {
         // Pictures with dark text on them are light textures: these are better inverted.
-        if (el.textContent.trim()) return parseColor(getComputedStyle(el).color)[0] > .6 && canFilter(el, box) && 'keep';
+        const text = textTone(el, box);
+        if (text) return text === 'light' && canFilter(el, box) && 'keep';
         const over = textOver(el, box);
         return over ? over !== 'ink' && over : canFilter(el, box) && 'keep';
+    }
+
+    const isPainted = style => style.content !== 'none' && style.backgroundImage.includes('url(');
+    // A picture in ::before or ::after. Where it fills the element, the element is treated like any other photo.
+    // Otherwise, or where the element can't have a filter, only the picture itself gets one.
+    function decidePainted(el, box) {
+        if (nearestMark(el) === 'keep') return;
+        for (const side of PSEUDO) {
+            const style = getComputedStyle(el, '::' + side);
+            const area = isPainted(style) && pseudoBox(el, side, style, box);
+            if (!area || area.width * area.height < MIN_PHOTO_AREA) continue;
+            // A filter on the element would move a picture that is placed relative to something further out.
+            const fills = area.width * area.height >= box.width * box.height * .8 && (style.position !== 'absolute' || area.parent === el);
+            const text = textTone(el, area);
+            if (text) {
+                if (text === 'light' && fills && canFilter(el, box)) return 'keep';
+                continue;
+            }
+            const over = textOver(el, area);
+            if (over === 'ink') continue;
+            return over || (fills && canFilter(el, box) ? 'keep' : [el, side]);
+        }
+    }
+    // Pseudo-elements can't be measured, so work it out from their computed style. Transforms are not counted.
+    function pseudoBox(el, side, style, box) {
+        const px = name => parseFloat(style[name]) || 0;
+        if (style.position === 'fixed') return;
+        let width = px('width'), height = px('height'), { left, top } = box, parent = el;
+        if (style.boxSizing !== 'border-box') { // the height often comes from padding alone, to keep the proportions
+            width += px('paddingLeft') + px('paddingRight') + px('borderLeftWidth') + px('borderRightWidth');
+            height += px('paddingTop') + px('paddingBottom') + px('borderTopWidth') + px('borderBottomWidth');
+        }
+        if (style.position === 'absolute') {
+            while (parent.parentElement && getComputedStyle(parent).position === 'static') parent = parent.parentElement;
+            const outer = parent.getBoundingClientRect();
+            left = outer.left + parent.clientLeft + px('left') + px('marginLeft');
+            top = outer.top + parent.clientTop + px('top') + px('marginTop');
+        } else if (side === 'after') top = box.bottom - height;
+        return { left, top, width, height, right: left + width, bottom: top + height, parent };
     }
 
     // Text laid over a picture. If it is light, the box around both has to stay as it is;
@@ -484,8 +562,13 @@ const scanner = (() => {
             if (width * height > box.width * box.height * 1.25) break;
             around = el;
         }
-        if (!around) return;
-        const texts = document.createTreeWalker(around, NodeFilter.SHOW_TEXT);
+        const text = around && textTone(around, box);
+        if (text === 'dark') return 'ink';
+        if (text && canFilter(around, around.getBoundingClientRect())) return [around, 'keep'];
+    }
+    // Is the visible text of an element that lies within the box light or dark? undefined = there is none.
+    function textTone(el, box) {
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         let light = 0, dark = 0;
         for (let node, i = 0; i < 40 && light + dark < 6 && (node = texts.nextNode()); i++) {
             if (!node.data.trim() || SKIP.test(node.parentElement.tagName)) continue;
@@ -493,8 +576,7 @@ const scanner = (() => {
             if (r.width < 2 || r.right <= box.left || r.left >= box.right || r.bottom <= box.top || r.top >= box.bottom) continue;
             parseColor(getComputedStyle(node.parentElement).color)[0] > .6 ? light++ : dark++;
         }
-        if (dark > light) return 'ink';
-        if (light && canFilter(around, around.getBoundingClientRect())) return [around, 'keep'];
+        if (light + dark) return dark > light ? 'dark' : 'light';
     }
 
     // A filter changes how positioned elements inside are placed and stacked. Leave the element alone if that could show.
@@ -572,7 +654,8 @@ const scanner = (() => {
     function work() {
         if (working || !on) return;
         working = true;
-        idle(step);
+        // Nobody sees the page while it is covered, so don't wait for idle time then.
+        cover === 'on' ? setTimeout(step, 0, { timeRemaining: () => 12, didTimeout: false }) : idle(step);
     }
     function step(deadline) {
         working = false;
@@ -615,6 +698,7 @@ const scanner = (() => {
             queue = [];
             setSheet('');
         },
+        isBusy: () => on && (working || queue.length > 0),
         rescan(fresh) { // fresh: styles changed, so look at known elements again
             if (!on) return;
             if (fresh) seen = new WeakSet();
@@ -634,6 +718,60 @@ const scanner = (() => {
         },
     };
 })();
+
+// ───────────────────────────── Cover while loading (experimental) ─────────────────────────────
+// A plain layer in the colour the page is going to have, until its style sheets are in, its theme is
+// known and the pictures in view are sorted out. It lets clicks through and doesn't hide the page from
+// samplePage(), because elementFromPoint() skips it. The idea comes from Dark Reader's fallback style and
+// Midnight Lizard's preload stage.
+let cover = 'off'; // 'off' | 'on' | 'fading'
+let liftPending = false;
+const failedSheets = new WeakSet(); // blocked by an ad blocker, for example: these never get a sheet
+
+function startCover() {
+    // Only Invert turns parts of a page into negatives; under Dim and Warm a light cover would be a flash of its own.
+    if (!cfg.cover || currentMode() !== 3 || document.readyState === 'complete' || pausedReason()) return;
+    cover = 'on';
+    setTimeout(liftCover, cfg.coverWait * 1000);
+    document.addEventListener('error', ({ target }) => { if (target.tagName === 'LINK') failedSheets.add(target); }, true);
+}
+
+function coverCss() {
+    const reason = pausedReason();
+    if (cover === 'off' || (reason && reason !== 'dark')) return '';
+    // The page filter also applies to the cover, so this is white under a filter and dark without one.
+    return `
+@media screen {
+html::after {content: "" !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important;
+  z-index: 2147483647 !important; pointer-events: none !important; background: ${reason ? '#1a1a1a' : '#fff'} !important; border: 0 !important; transform: none !important; animation: none !important;
+  visibility: visible !important; opacity: ${cover === 'on' ? 1 : 0} !important; transition: ${cover === 'on' ? 'none' : 'opacity .15s'} !important;}
+${cover === 'on' ? 'html, body {transition: none !important;}' : ''}
+}`;
+}
+
+const sheetsPending = () => [...document.querySelectorAll('link[rel~="stylesheet"]')].some(link => !link.sheet && !link.disabled && !failedSheets.has(link));
+
+// Called after every check. Lifts the cover once nothing has been left to do for three frames:
+// pictures are judged by an IntersectionObserver, which answers a frame later.
+function liftCoverWhenReady(blank) {
+    if (cover !== 'on' || liftPending || document.readyState === 'loading' || (blank && document.readyState !== 'complete')) return;
+    liftPending = true;
+    let quiet = 0;
+    const frame = () => {
+        if (cover !== 'on') return;
+        const busy = checkPending || scanner.isBusy() || (document.readyState !== 'complete' && sheetsPending());
+        quiet = busy ? 0 : quiet + 1;
+        quiet < 3 ? requestAnimationFrame(frame) : liftCover();
+    };
+    requestAnimationFrame(frame);
+}
+
+function liftCover() {
+    if (cover !== 'on') return;
+    cover = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'fading';
+    refresh();
+    if (cover === 'fading') setTimeout(() => { cover = 'off'; refresh(); }, 250);
+}
 
 // ───────────────────────────── When to look again ─────────────────────────────
 let running = false, watchedRoot, watchedBody;
@@ -769,9 +907,9 @@ function openPanel() {
 
     // One number of a 'a|b|c' setting. day: which time of day to show while dragging
     let previewTimer;
-    const slider = (label, name, index, day, min = 10) => {
+    const slider = (label, name, index, day, min = 10, max = 100) => {
         const output = h('output');
-        const input = h('input', { type: 'range', min, max: 100, oninput() {
+        const input = h('input', { type: 'range', min, max, oninput() {
             const values = numbers(name);
             values[index] = +input.value;
             save(name, values.join('|'));
@@ -860,6 +998,14 @@ function openPanel() {
             setting('Skip sites that are already dark', 'skipDark'),
             setting('Only when the browser is in dark mode', 'followBrowser'),
             h('details', {}, h('summary', {}, 'Saved sites'), siteList)),
+        h('section', {},
+            h('h3', {}, 'Experimental'),
+            forMode(3, setting('Hide pages until they are ready', 'cover'), bind(h('label', { className: 'row' }, 'Wait at most',
+                bind(h('select', { onchange: e => { save('coverWait', e.target.value); } },
+                    ...[1, 2, 4].map(s => h('option', { value: s }, `${s} s`))), el => { el.value = cfg.coverWait; })), el => { el.hidden = !cfg.cover; }),
+                h('p', { className: 'hint' }, 'Shows a plain dark page instead of flashes while a site loads. Takes effect on the next page.'),
+                slider('Photo brightness', 'photos', 0, null, 30)),
+            slider('Contrast', 'contrast', 0, null, 50, 150)),
         h('section', {}, h('button', { onclick() {
             for (const name in DEFAULTS) if (!name.endsWith('Sites')) save(name, structuredClone(DEFAULTS[name]));
             excludeError.hidden = true;
@@ -905,6 +1051,7 @@ else new MutationObserver((_, observer) => { // very slow sites: not even <html>
 
 function init() {
     if (document.documentElement.namespaceURI !== 'http://www.w3.org/1999/xhtml') return; // an SVG or XML file
+    startCover();
     refresh();
 }
 })();
