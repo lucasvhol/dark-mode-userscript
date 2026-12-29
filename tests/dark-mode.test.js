@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
-const source = readFileSync(new URL('../dark-mode.user.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../dist/dark-mode.user.js', import.meta.url), 'utf8');
 const header = source.slice(0, source.indexOf('// ==/UserScript=='));
 
 const TEXT = '<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod.</p>'.repeat(40);

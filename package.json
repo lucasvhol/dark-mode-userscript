@@ -11,8 +11,9 @@
   },
   "type": "module",
   "scripts": {
-    "check": "node --check dark-mode.user.js",
-    "test": "npm run check && node --test tests/*.test.mjs"
+    "build": "python3 scripts/build.py",
+    "check": "node --check dist/dark-mode.user.js",
+    "test": "npm run check && node --test tests/*.test.js"
   },
   "devDependencies": {
     "puppeteer-core": "^24.0.0"
