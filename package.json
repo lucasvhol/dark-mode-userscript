@@ -1,6 +1,6 @@
 {
   "name": "dark-mode-userscript",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Userscript that dims, warms or darkens every website and leaves dark ones alone.",
   "license": "GPL-3.0-only",

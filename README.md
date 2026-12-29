@@ -46,19 +46,19 @@ Your manager checks this repository for updates on its own.
 
 ## Features
 
-| | Area | What you get |
-|---|---|---|
-| 🔍 | **Theme detection** | Finds dark pages by looking at them, not by guessing from class names. Notices when a site changes its theme later, and remembers the answer so the next visit starts without a flash. |
-| 🖼️ | **Pictures** | Photos and videos keep their colors in Invert, including CSS backgrounds and pictures inside web components. Icons and dark see-through logos are inverted, so they stay visible. |
-| 🌑 | **Dark areas** | Code blocks, dark headers and dark sections stay dark instead of turning into bright boxes. |
-| 🔤 | **Text over pictures** | Captions and hero titles stay readable. |
-| 🪟 | **Dialogs** | Modal dialogs and popovers are filtered too. Videos in fullscreen are shown as they are. |
-| 🌗 | **Day and night** | Separate strengths for day and night, your own hours, and a different mode at night if you want one. |
-| 🌐 | **Per site** | Auto, On or Off for each site, from the panel or the manager's menu. |
+| Area | What you get |
+|---|---|
+| **Theme detection** | Finds dark pages by looking at them, not by guessing from class names. Notices when a site changes its theme later, and remembers the answer so the next visit starts without a flash. |
+| **Pictures** | Photos and videos keep their colors in Invert, including CSS backgrounds and pictures inside web components. Icons and dark see-through logos are inverted, so they stay visible. |
+| **Dark areas** | Code blocks, dark headers and dark sections stay dark instead of turning into bright boxes. |
+| **Text over pictures** | Captions and hero titles stay readable. |
+| **Dialogs** | Modal dialogs and popovers are filtered too. Videos in fullscreen are shown as they are. |
+| **Day and night** | Separate strengths for day and night, your own hours, and a different mode at night if you want one. |
+| **Per site** | Auto, On or Off for each site, from the panel or the manager's menu. |
 
 ## Settings
 
-Open your userscript manager's menu and choose **⚙️ Settings**. The same menu turns the current site on or off and switches the mode. Changes apply at once, without a reload.
+Open your userscript manager's menu and choose **Settings**. The same menu turns the current site on or off and switches the mode. Changes apply at once, without a reload.
 
 | Section | Contains |
 |---|---|
@@ -77,11 +77,11 @@ Open your userscript manager's menu and choose **⚙️ Settings**. The same men
 
 | Platform | Support |
 |---|---|
-| Chrome with Violentmonkey | ✅ Tested |
-| Edge, Brave and other Chromium browsers | ⚠️ Should work like Chrome |
-| Tampermonkey | ⚠️ Should work, not tested yet |
-| Firefox | ⚠️ Theme detection tested, but not inside a userscript manager |
-| Safari | ❌ Untested |
+| Chrome with Violentmonkey | Tested |
+| Edge, Brave and other Chromium browsers | Not tested, should work like Chrome |
+| Tampermonkey | Not tested, should work |
+| Firefox | Theme detection tested, but not inside a userscript manager |
+| Safari | Not tested |
 
 ## Known limitations
 
