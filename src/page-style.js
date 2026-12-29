@@ -32,7 +32,7 @@ const SITE_EXCLUDES = [
     [/\.bilibili\.com$/, '.bpx-player-container[data-screen="web"]'],
     [/\.huya\.com$/, '#player-wrap[style="height: 100%;"], .player-loading, .sidebar-show, #player-ctrl-wrap'],
 ].filter(([host]) => host.test(location.hostname)).map(([, selector]) => ', ' + selector).join('');
-const excludeSelector = () => `:is(${cfg.exclude}, ${EMBEDS}${SITE_EXCLUDES})`;
+const excludeSelector = () => `:is(${cfg.exclude}, ${EMBEDS}${SITE_EXCLUDES}${siteFix().keep && `, ${siteFix().keep}`})`;
 
 // Brings a picture back to its real colours, dimmed first if that is set.
 const photoDim = () => numbers('photos')[0] === 100 ? '' : `brightness(${numbers('photos')[0]}%)`;
@@ -70,7 +70,7 @@ html {filter: ${filter} !important;${isFirefox ? ' background-image: url();' : '
         css += `
 html, :is(dialog:modal, :popover-open) {--xdm-media: ${mediaFilter()};}
 html {text-shadow: 0 0 0 !important; scrollbar-color: #3f4752 #22272e !important;}
-body {scrollbar-color: auto;}${elementCss()}`;
+body {scrollbar-color: auto;}${elementCss()}${siteFixCss()}`;
         if (/\.bilibili\.com$/.test(location.hostname) && location.hostname !== 'search.bilibili.com') css += '\n* {font-weight: bold !important;}';
     }
     return `${bare ? '@layer xdm {html {background-color: Canvas;}}\n' : ''}@media screen {${css}\n}`;

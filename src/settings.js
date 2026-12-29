@@ -16,6 +16,7 @@ const DEFAULTS = {
     // Experimental
     cover: false,           // hide the page while it loads
     coverWait: '2',         // for at most this many seconds
+    siteFixes: false,       // Dark Reader's fixes for single sites, in invert mode
     contrast: '100',
     photos: '100',          // brightness of pictures in invert mode
 };

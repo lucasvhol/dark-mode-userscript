@@ -158,6 +158,8 @@ function openPanel() {
                 bind(h('select', { onchange: e => { save('coverWait', e.target.value); } },
                     ...[1, 2, 4].map(s => h('option', { value: s }, `${s} s`))), el => { el.value = cfg.coverWait; })), el => { el.hidden = !cfg.cover; }),
                 h('p', { className: 'hint' }, 'Shows a plain dark page instead of flashes while a site loads. Takes effect on the next page.'),
+                setting('Use Dark Reader\'s fixes for single sites', 'siteFixes'),
+                bind(h('p', { className: 'hint' }), el => { el.hidden = !cfg.siteFixes; el.textContent = siteFix() === NO_FIX ? 'The list has nothing for this site.' : 'The list has fixes for this site. Some are old; turn this off if it looks worse.'; }),
                 slider('Photo brightness', 'photos', 0, null, 30)),
             slider('Contrast', 'contrast', 0, null, 50, 150)),
         h('section', {}, h('button', { onclick() {

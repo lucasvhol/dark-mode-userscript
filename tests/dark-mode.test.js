@@ -29,7 +29,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 let count = 0;
-async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 900, headers, until = 'load' } = {}) {
+async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 900, headers, until = 'load', address } = {}) {
   const url = `/page-${count++}`;
   routes.set(url, { body: content, headers });
   const context = await browser.createBrowserContext(); // its own window, so that frames are painted
@@ -47,7 +47,11 @@ async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 
     Element.prototype.attachShadow = function(init) { const root = attach.call(this, init); if (this.id === 'dark-mode-userscript-panel') window.panel = root; return root; };
     ${source}
   }`);
-  await tab.goto(base + url, { waitUntil: until });
+  if (address) { // pretend to be another site
+    await tab.setRequestInterception(true);
+    tab.on('request', (r) => r.url() === address ? r.respond({ contentType: 'text/html', body: content }) : r.url().startsWith('data:') ? r.continue() : r.abort());
+  }
+  await tab.goto(address ?? base + url, { waitUntil: until });
   await new Promise((r) => setTimeout(r, wait));
   return {
     tab, errors,
@@ -214,6 +218,37 @@ test('panel: settings apply at once and are saved', async () => {
 });
 
 // ───────── Experimental ─────────
+const FIXED = { mode: 3, siteFixes: true };
+test('site fixes: apply on the sites in the list, and only when turned on', async () => {
+  const photo = picture('#c03020');
+  const content = page('body{background:#fff}', { body: `<div id="navbar">menu<img id="inner" src="${photo}"></div>
+    <div class="dv-tile"><img id="left" src="${photo}"></div><img id="photo" src="${photo}"><div id="nav-flyout-ewc">x</div>${TEXT}` });
+  const margin = (p) => p.tab.evaluate(() => getComputedStyle(document.querySelector('#nav-flyout-ewc')).marginRight);
+  for (const [name, options, navbar, left, right] of [
+    ['on a listed site', { settings: FIXED, address: 'https://www.amazon.com/' }, UNDO, 'none', '-220px'],
+    ['off by default', { settings: { mode: 3 }, address: 'https://www.amazon.com/' }, 'none', UNDO, '0px'],
+    ['on another site', { settings: FIXED, address: 'https://amazon.com.example.org/' }, 'none', UNDO, '0px'],
+  ]) {
+    const p = await open(content, options);
+    assert.equal(await p.filterOf('#navbar'), navbar, `${name}: kept area`);
+    assert.equal(await p.filterOf('#left'), left, `${name}: picture that belongs to the page`);
+    assert.equal(await p.filterOf('#photo'), UNDO, `${name}: other pictures`);
+    assert.equal(await p.filterOf('#inner'), navbar === UNDO ? 'none' : UNDO, `${name}: picture inside the kept area`);
+    assert.equal(await margin(p), right, `${name}: custom rules`);
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  }
+});
+
+test('site fixes: their page colours do not confuse the theme detection', async () => {
+  // This entry makes <body> white and <html> black. Both have to be judged by the site's own colours.
+  for (const [css, isDark] of [['body{background:#111;color:#eee}', true], ['body{background:#eee}', false]]) {
+    const p = await open(page(css), { settings: FIXED, address: 'http://mspaintadventures.ru/' });
+    assert.equal(await p.filter() === 'none', isDark, css);
+    await p.close();
+  }
+});
+
 const coverOf = (p) => p.tab.evaluate(() => { const s = getComputedStyle(document.documentElement, '::after'); return s.content === 'none' ? null : [s.opacity, s.backgroundColor]; });
 const COVERED = { mode: 3, cover: true, coverWait: '1' };
 const slowImage = '<img src="/slow.svg">'; // keeps the page from finishing
