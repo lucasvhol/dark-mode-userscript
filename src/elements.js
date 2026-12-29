@@ -14,6 +14,7 @@ const scanner = (() => {
     let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude;
     const PSEUDO = ['before', 'after'];
     const painted = new WeakSet(); // elements with a picture in ::before or ::after
+    const pictures = new WeakSet(); // elements marked because of a picture, not because they are dark
     const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'pseudo' (nothing but the picture in ::before or ::after) | 'img' (left alone by the selectors) | 'hidden'
 
     const mutations = new MutationObserver(records => {
@@ -26,8 +27,11 @@ const scanner = (() => {
         for (const { target, isIntersecting, boundingClientRect: box } of entries) {
             if (!isIntersecting) continue;
             visibility.unobserve(target);
-            const found = on && target.isConnected && decide(target, candidates.get(target), box);
-            if (found) marks.push(typeof found === 'string' ? [target, found] : found);
+            const kind = candidates.get(target), found = on && target.isConnected && decide(target, kind, box);
+            if (!found) continue;
+            const [el, mark] = typeof found === 'string' ? [target, found] : found;
+            kind === 'dark' || kind === 'scrim' ? pictures.delete(el) : pictures.add(el);
+            marks.push([el, mark]);
         }
         for (const [el, mark] of marks) {
             if (PSEUDO.includes(mark)) { el.dataset.xdmPhoto = mark; continue; }
@@ -37,6 +41,7 @@ const scanner = (() => {
                 for (const inner of el.querySelectorAll('[data-xdm]')) delete inner.dataset.xdm;
             }
             el.dataset.xdm = mark;
+            pictures.has(el) ? el.dataset.xdmPicture = '' : delete el.dataset.xdmPicture;
             if (mark === 'keep') { // now light boxes inside matter
                 for (const inner of el.getElementsByTagName('*')) seen.delete(inner);
                 queue.push(...el.children);
@@ -254,7 +259,8 @@ const scanner = (() => {
     function work() {
         if (working || !on) return;
         working = true;
-        idle(step);
+        // Nobody sees the page while it is covered, so don't wait for idle time then.
+        cover === 'on' ? setTimeout(step, 0, { timeRemaining: () => 12, didTimeout: false }) : idle(step);
     }
     function step(deadline) {
         working = false;
@@ -297,6 +303,7 @@ const scanner = (() => {
             queue = [];
             setSheet('');
         },
+        isBusy: () => on && (working || queue.length > 0),
         rescan(fresh) { // fresh: styles changed, so look at known elements again
             if (!on) return;
             if (fresh) seen = new WeakSet();

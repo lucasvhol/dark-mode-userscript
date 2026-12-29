@@ -98,6 +98,9 @@ function check() {
         if (!blank || isSettled()) lastCheck = performance.now(); // no throttling before the first content, or it would flash
         if (loadedAt !== Infinity && !blank) remember(siteIsDark);
         if (blank && document.readyState === 'loading') scheduleCheck(); // next frame
+        refresh();
+        liftCoverWhenReady(blank);
+        return;
     }
     refresh();
 }
@@ -109,7 +112,7 @@ function scheduleCheck() {
     setTimeoutOrNow(() => requestAnimationFrame(() => {
         checkPending = false;
         check();
-    }), lastCheck + 250 - performance.now());
+    }), lastCheck + (cover === 'on' ? 50 : 250) - performance.now());
 }
 const setTimeoutOrNow = (fn, ms) => ms > 0 ? setTimeout(fn, ms) : fn();
 function scheduleCheckTwice() { // the second one is for colours that fade in

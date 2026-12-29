@@ -61,9 +61,9 @@ function openPanel() {
 
     // One number of a 'a|b|c' setting. day: which time of day to show while dragging
     let previewTimer;
-    const slider = (label, name, index, day, min = 10) => {
+    const slider = (label, name, index, day, min = 10, max = 100) => {
         const output = h('output');
-        const input = h('input', { type: 'range', min, max: 100, oninput() {
+        const input = h('input', { type: 'range', min, max, oninput() {
             const values = numbers(name);
             values[index] = +input.value;
             save(name, values.join('|'));
@@ -152,6 +152,14 @@ function openPanel() {
             setting('Skip sites that are already dark', 'skipDark'),
             setting('Only when the browser is in dark mode', 'followBrowser'),
             h('details', {}, h('summary', {}, 'Saved sites'), siteList)),
+        h('section', {},
+            h('h3', {}, 'Experimental'),
+            forMode(3, setting('Hide pages until they are ready', 'cover'), bind(h('label', { className: 'row' }, 'Wait at most',
+                bind(h('select', { onchange: e => { save('coverWait', e.target.value); } },
+                    ...[1, 2, 4].map(s => h('option', { value: s }, `${s} s`))), el => { el.value = cfg.coverWait; })), el => { el.hidden = !cfg.cover; }),
+                h('p', { className: 'hint' }, 'Shows a plain dark page instead of flashes while a site loads. Takes effect on the next page.'),
+                slider('Photo brightness', 'photos', 0, null, 30)),
+            slider('Contrast', 'contrast', 0, null, 50, 150)),
         h('section', {}, h('button', { onclick() {
             for (const name in DEFAULTS) if (!name.endsWith('Sites')) save(name, structuredClone(DEFAULTS[name]));
             excludeError.hidden = true;

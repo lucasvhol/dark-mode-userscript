@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Dark Mode Userscript
 // @namespace    https://github.com/lucasvhol/dark-mode-userscript
-// @version      1.0.3
+// @version      1.1.0
 // @author       lucasvhol
 // @description  Dims, warms or darkens every website, and leaves the ones that are already dark alone.
 // @license      GPL-3.0
@@ -44,6 +44,11 @@ const DEFAULTS = {
     keepHues: true,
     times: '6:00|18:00',    // 'day start|night start'
     dayNight: '',           // 'day mode|night mode', empty = same mode all day
+    // Experimental
+    cover: false,           // hide the page while it loads
+    coverWait: '2',         // for at most this many seconds
+    contrast: '100',
+    photos: '100',          // brightness of pictures in invert mode
 };
 const MODES = [null, 'Dim', 'Warm', 'Invert'];
 
@@ -57,7 +62,7 @@ function loadSettings() {
     for (const name in DEFAULTS) cfg[name] = GM_getValue(name) ?? structuredClone(DEFAULTS[name]);
     if (!MODES[cfg.mode]) cfg.mode = DEFAULTS.mode;
     if (!isValidSelector(cfg.exclude)) cfg.exclude = DEFAULTS.exclude;
-    for (const name of ['dim', 'warm', 'invert']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
+    for (const name of ['dim', 'warm', 'invert', 'coverWait', 'contrast', 'photos']) if (!isNumberList(cfg[name], DEFAULTS[name].split('|').length)) cfg[name] = DEFAULTS[name];
     if (!isNumberList(cfg.dayNight, 2) || !cfg.dayNight.split('|').every(m => MODES[m])) cfg.dayNight = '';
     if (!cfg.times.split('|').every(t => /^\d{1,2}(:\d{1,2})?$/.test(t)) || cfg.times.split('|').length !== 2) cfg.times = DEFAULTS.times;
 }
@@ -251,6 +256,9 @@ function check() {
         if (!blank || isSettled()) lastCheck = performance.now(); // no throttling before the first content, or it would flash
         if (loadedAt !== Infinity && !blank) remember(siteIsDark);
         if (blank && document.readyState === 'loading') scheduleCheck(); // next frame
+        refresh();
+        liftCoverWhenReady(blank);
+        return;
     }
     refresh();
 }
@@ -262,7 +270,7 @@ function scheduleCheck() {
     setTimeoutOrNow(() => requestAnimationFrame(() => {
         checkPending = false;
         check();
-    }), lastCheck + 250 - performance.now());
+    }), lastCheck + (cover === 'on' ? 50 : 250) - performance.now());
 }
 const setTimeoutOrNow = (fn, ms) => ms > 0 ? setTimeout(fn, ms) : fn();
 function scheduleCheckTwice() { // the second one is for colours that fade in
@@ -286,6 +294,10 @@ function pausedReason() {
 }
 
 function filterValue(mode, day) {
+    const [contrast] = numbers('contrast');
+    return modeFilter(mode, day) + (contrast === 100 ? '' : ` contrast(${contrast}%)`);
+}
+function modeFilter(mode, day) {
     if (mode === 1) return `brightness(${numbers('dim')[day ? 0 : 1]}%)`;
     const warm = numbers('warm');
     if (mode === 2) return `brightness(${warm[day ? 0 : 2]}%) sepia(${warm[day ? 1 : 3]}%)`;
@@ -303,17 +315,23 @@ const SITE_EXCLUDES = [
 ].filter(([host]) => host.test(location.hostname)).map(([, selector]) => ', ' + selector).join('');
 const excludeSelector = () => `:is(${cfg.exclude}, ${EMBEDS}${SITE_EXCLUDES})`;
 
+// Brings a picture back to its real colours, dimmed first if that is set.
+const photoDim = () => numbers('photos')[0] === 100 ? '' : `brightness(${numbers('photos')[0]}%)`;
+const undoFilter = () => `invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''}`;
+const mediaFilter = () => `${photoDim()} ${undoFilter()}`.trim();
+
 // Rules for what sits inside the inverted page. They are also used in shadow roots.
 // --xdm-media is inherited and holds the filter that brings a picture back to its real colours
 // at that place in the page, or none where that has been done already.
 function elementCss() {
-    const undo = `invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''}`, exclude = excludeSelector();
+    const undo = undoFilter(), media = mediaFilter(), exclude = excludeSelector();
     return `
 ${exclude} {filter: var(--xdm-media, none) !important;}
 ${exclude} > * {--xdm-media: none;}
 ${TEXT_IMAGES} {--xdm-media: none;}
-[data-xdm="keep"] {filter: ${undo} !important; --xdm-media: none;}
-[data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${undo};}
+[data-xdm="keep"] {filter: ${undo} !important; --xdm-media: ${photoDim() || 'none'};}
+[data-xdm="keep"][data-xdm-picture] {filter: ${media} !important; --xdm-media: none;}
+[data-xdm="flip"] {filter: ${undo} !important; --xdm-media: ${media};}
 [data-xdm-photo="before"]::before, [data-xdm-photo="after"]::after {filter: var(--xdm-media, none) !important;}
 [data-xdm-z] {z-index: var(--xdm-z) !important;}
 [data-xdm-z=""] {position: relative !important; inset: auto !important;}
@@ -331,7 +349,7 @@ html {filter: ${filter} !important;${isFirefox ? ' background-image: url();' : '
 :is(dialog:modal, :popover-open) {filter: ${filter} !important;}`; // these are drawn above the page, out of its filter's reach
     if (mode === 3) {
         css += `
-html, :is(dialog:modal, :popover-open) {--xdm-media: invert(1)${cfg.keepHues ? ' hue-rotate(180deg)' : ''};}
+html, :is(dialog:modal, :popover-open) {--xdm-media: ${mediaFilter()};}
 html {text-shadow: 0 0 0 !important; scrollbar-color: #3f4752 #22272e !important;}
 body {scrollbar-color: auto;}${elementCss()}`;
         if (/\.bilibili\.com$/.test(location.hostname) && location.hostname !== 'search.bilibili.com') css += '\n* {font-weight: bold !important;}';
@@ -367,7 +385,7 @@ function refresh() {
     if (siteRule() !== 'off') start();
     if (document.documentElement && running) {
         const active = !pausedReason();
-        applyCss(active ? pageCss() : '');
+        applyCss((active ? pageCss() : '') + coverCss());
         active && currentMode() === 3 ? scanner.start() : scanner.stop();
     }
     armDayNightTimer();
@@ -391,6 +409,7 @@ const scanner = (() => {
     let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude;
     const PSEUDO = ['before', 'after'];
     const painted = new WeakSet(); // elements with a picture in ::before or ::after
+    const pictures = new WeakSet(); // elements marked because of a picture, not because they are dark
     const candidates = new WeakMap(); // element -> 'dark' | 'light' | 'scrim' | 'photo' | 'pseudo' (nothing but the picture in ::before or ::after) | 'img' (left alone by the selectors) | 'hidden'
 
     const mutations = new MutationObserver(records => {
@@ -403,8 +422,11 @@ const scanner = (() => {
         for (const { target, isIntersecting, boundingClientRect: box } of entries) {
             if (!isIntersecting) continue;
             visibility.unobserve(target);
-            const found = on && target.isConnected && decide(target, candidates.get(target), box);
-            if (found) marks.push(typeof found === 'string' ? [target, found] : found);
+            const kind = candidates.get(target), found = on && target.isConnected && decide(target, kind, box);
+            if (!found) continue;
+            const [el, mark] = typeof found === 'string' ? [target, found] : found;
+            kind === 'dark' || kind === 'scrim' ? pictures.delete(el) : pictures.add(el);
+            marks.push([el, mark]);
         }
         for (const [el, mark] of marks) {
             if (PSEUDO.includes(mark)) { el.dataset.xdmPhoto = mark; continue; }
@@ -414,6 +436,7 @@ const scanner = (() => {
                 for (const inner of el.querySelectorAll('[data-xdm]')) delete inner.dataset.xdm;
             }
             el.dataset.xdm = mark;
+            pictures.has(el) ? el.dataset.xdmPicture = '' : delete el.dataset.xdmPicture;
             if (mark === 'keep') { // now light boxes inside matter
                 for (const inner of el.getElementsByTagName('*')) seen.delete(inner);
                 queue.push(...el.children);
@@ -631,7 +654,8 @@ const scanner = (() => {
     function work() {
         if (working || !on) return;
         working = true;
-        idle(step);
+        // Nobody sees the page while it is covered, so don't wait for idle time then.
+        cover === 'on' ? setTimeout(step, 0, { timeRemaining: () => 12, didTimeout: false }) : idle(step);
     }
     function step(deadline) {
         working = false;
@@ -674,6 +698,7 @@ const scanner = (() => {
             queue = [];
             setSheet('');
         },
+        isBusy: () => on && (working || queue.length > 0),
         rescan(fresh) { // fresh: styles changed, so look at known elements again
             if (!on) return;
             if (fresh) seen = new WeakSet();
@@ -693,6 +718,60 @@ const scanner = (() => {
         },
     };
 })();
+
+// ───────────────────────────── Cover while loading (experimental) ─────────────────────────────
+// A plain layer in the colour the page is going to have, until its style sheets are in, its theme is
+// known and the pictures in view are sorted out. It lets clicks through and doesn't hide the page from
+// samplePage(), because elementFromPoint() skips it. The idea comes from Dark Reader's fallback style and
+// Midnight Lizard's preload stage.
+let cover = 'off'; // 'off' | 'on' | 'fading'
+let liftPending = false;
+const failedSheets = new WeakSet(); // blocked by an ad blocker, for example: these never get a sheet
+
+function startCover() {
+    // Only Invert turns parts of a page into negatives; under Dim and Warm a light cover would be a flash of its own.
+    if (!cfg.cover || currentMode() !== 3 || document.readyState === 'complete' || pausedReason()) return;
+    cover = 'on';
+    setTimeout(liftCover, cfg.coverWait * 1000);
+    document.addEventListener('error', ({ target }) => { if (target.tagName === 'LINK') failedSheets.add(target); }, true);
+}
+
+function coverCss() {
+    const reason = pausedReason();
+    if (cover === 'off' || (reason && reason !== 'dark')) return '';
+    // The page filter also applies to the cover, so this is white under a filter and dark without one.
+    return `
+@media screen {
+html::after {content: "" !important; display: block !important; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important;
+  z-index: 2147483647 !important; pointer-events: none !important; background: ${reason ? '#1a1a1a' : '#fff'} !important; border: 0 !important; transform: none !important; animation: none !important;
+  visibility: visible !important; opacity: ${cover === 'on' ? 1 : 0} !important; transition: ${cover === 'on' ? 'none' : 'opacity .15s'} !important;}
+${cover === 'on' ? 'html, body {transition: none !important;}' : ''}
+}`;
+}
+
+const sheetsPending = () => [...document.querySelectorAll('link[rel~="stylesheet"]')].some(link => !link.sheet && !link.disabled && !failedSheets.has(link));
+
+// Called after every check. Lifts the cover once nothing has been left to do for three frames:
+// pictures are judged by an IntersectionObserver, which answers a frame later.
+function liftCoverWhenReady(blank) {
+    if (cover !== 'on' || liftPending || document.readyState === 'loading' || (blank && document.readyState !== 'complete')) return;
+    liftPending = true;
+    let quiet = 0;
+    const frame = () => {
+        if (cover !== 'on') return;
+        const busy = checkPending || scanner.isBusy() || (document.readyState !== 'complete' && sheetsPending());
+        quiet = busy ? 0 : quiet + 1;
+        quiet < 3 ? requestAnimationFrame(frame) : liftCover();
+    };
+    requestAnimationFrame(frame);
+}
+
+function liftCover() {
+    if (cover !== 'on') return;
+    cover = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'fading';
+    refresh();
+    if (cover === 'fading') setTimeout(() => { cover = 'off'; refresh(); }, 250);
+}
 
 // ───────────────────────────── When to look again ─────────────────────────────
 let running = false, watchedRoot, watchedBody;
@@ -828,9 +907,9 @@ function openPanel() {
 
     // One number of a 'a|b|c' setting. day: which time of day to show while dragging
     let previewTimer;
-    const slider = (label, name, index, day, min = 10) => {
+    const slider = (label, name, index, day, min = 10, max = 100) => {
         const output = h('output');
-        const input = h('input', { type: 'range', min, max: 100, oninput() {
+        const input = h('input', { type: 'range', min, max, oninput() {
             const values = numbers(name);
             values[index] = +input.value;
             save(name, values.join('|'));
@@ -919,6 +998,14 @@ function openPanel() {
             setting('Skip sites that are already dark', 'skipDark'),
             setting('Only when the browser is in dark mode', 'followBrowser'),
             h('details', {}, h('summary', {}, 'Saved sites'), siteList)),
+        h('section', {},
+            h('h3', {}, 'Experimental'),
+            forMode(3, setting('Hide pages until they are ready', 'cover'), bind(h('label', { className: 'row' }, 'Wait at most',
+                bind(h('select', { onchange: e => { save('coverWait', e.target.value); } },
+                    ...[1, 2, 4].map(s => h('option', { value: s }, `${s} s`))), el => { el.value = cfg.coverWait; })), el => { el.hidden = !cfg.cover; }),
+                h('p', { className: 'hint' }, 'Shows a plain dark page instead of flashes while a site loads. Takes effect on the next page.'),
+                slider('Photo brightness', 'photos', 0, null, 30)),
+            slider('Contrast', 'contrast', 0, null, 50, 150)),
         h('section', {}, h('button', { onclick() {
             for (const name in DEFAULTS) if (!name.endsWith('Sites')) save(name, structuredClone(DEFAULTS[name]));
             excludeError.hidden = true;
@@ -964,6 +1051,7 @@ else new MutationObserver((_, observer) => { // very slow sites: not even <html>
 
 function init() {
     if (document.documentElement.namespaceURI !== 'http://www.w3.org/1999/xhtml') return; // an SVG or XML file
+    startCover();
     refresh();
 }
 })();

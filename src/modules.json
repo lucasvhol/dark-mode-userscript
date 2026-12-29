@@ -5,6 +5,7 @@
   "page-theme.js",
   "page-style.js",
   "elements.js",
+  "cover.js",
   "watcher.js",
   "menu.js",
   "settings-panel.js",

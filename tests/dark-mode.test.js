@@ -29,7 +29,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 let count = 0;
-async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 900, headers } = {}) {
+async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 900, headers, until = 'load' } = {}) {
   const url = `/page-${count++}`;
   routes.set(url, { body: content, headers });
   const context = await browser.createBrowserContext(); // its own window, so that frames are painted
@@ -47,7 +47,7 @@ async function open(content, { settings = { mode: 3 }, scheme = 'light', wait = 
     Element.prototype.attachShadow = function(init) { const root = attach.call(this, init); if (this.id === 'dark-mode-userscript-panel') window.panel = root; return root; };
     ${source}
   }`);
-  await tab.goto(base + url);
+  await tab.goto(base + url, { waitUntil: until });
   await new Promise((r) => setTimeout(r, wait));
   return {
     tab, errors,
@@ -213,8 +213,48 @@ test('panel: settings apply at once and are saved', async () => {
   await p.close();
 });
 
+// ───────── Experimental ─────────
+const coverOf = (p) => p.tab.evaluate(() => { const s = getComputedStyle(document.documentElement, '::after'); return s.content === 'none' ? null : [s.opacity, s.backgroundColor]; });
+const COVERED = { mode: 3, cover: true, coverWait: '1' };
+const slowImage = '<img src="/slow.svg">'; // keeps the page from finishing
+routes.set('/slow.svg', { type: 'image/svg+xml', delay: 2500, body: '<svg xmlns="http://www.w3.org/2000/svg"/>' });
+const lateSheet = (href) => `<script>{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '${href}'; document.head.append(l); }</script>`;
+test('cover: hides the page until its style sheets are in, and never longer than the limit', { concurrency: 6 }, async (t) => {
+  routes.set('/late-dark.css', { type: 'text/css', delay: 500, body: 'body{background:#111;color:#eee}' });
+  routes.set('/very-late.css', { type: 'text/css', delay: 2500, body: 'body{color:#222}' });
+  const cases = {
+    'light page, white under the filter, lifted once loaded': [page('body{background:#fff}'), COVERED, null, null],
+    'off by default': [page('body{background:#fff}', { body: TEXT + lateSheet('/very-late.css') }), { mode: 3 }, null, null],
+    'not in Dim': [page('body{background:#fff}', { body: TEXT + lateSheet('/very-late.css') }), { ...COVERED, mode: 1 }, null, null],
+    'waits for a style sheet that a script added': [page('', { body: TEXT + lateSheet('/very-late.css') }), COVERED, ['1', 'rgb(255, 255, 255)'], null],
+    'dark page: a dark cover without the filter': [page('body{background:#111;color:#eee}', { body: TEXT + lateSheet('/very-late.css') }), COVERED, ['1', 'rgb(26, 26, 26)'], null],
+    'does not wait for a slow picture': [page('body{background:#fff}', { body: TEXT + slowImage }), COVERED, null, null],
+    'does not wait for a style sheet that was blocked': [page('body{background:#fff}', { body: TEXT + lateSheet('http://127.0.0.1:1/x.css') + slowImage }), COVERED, null, null],
+  };
+  await Promise.all(Object.entries(cases).map(([name, [content, settings, early, late]]) => t.test(name, async () => {
+    const p = await open(content, { settings, wait: 0, until: 'domcontentloaded' });
+    await new Promise((r) => setTimeout(r, 650));
+    assert.deepEqual(await coverOf(p), early, 'after 650 ms');
+    await new Promise((r) => setTimeout(r, 900));
+    assert.deepEqual(await coverOf(p), late, 'after the limit');
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  })));
+});
+
+test('photo brightness dims photos but not dark areas, contrast applies to the page', async () => {
+  const photo = picture('#c03020');
+  const p = await open(page(`body{background:#fff}pre{background:#111;color:#eee;height:200px}.css{width:200px;height:120px;background-image:url("${photo}")}`, { body: `<img id="photo" src="${photo}"><div id="css" class="css"></div><pre>code<img id="inner" src="${photo}"></pre>${TEXT}` }), { settings: { mode: 3, photos: '60', contrast: '80' } });
+  assert.equal(await p.filter(), 'invert(0.9) hue-rotate(180deg) contrast(0.8)');
+  assert.equal(await p.filterOf('#photo'), `brightness(0.6) ${UNDO}`);
+  assert.equal(await p.filterOf('#css'), `brightness(0.6) ${UNDO}`);
+  assert.equal(await p.filterOf('pre'), UNDO);
+  assert.equal(await p.filterOf('#inner'), 'brightness(0.6)', 'the dark area around it was restored already');
+  await p.close();
+});
+
 test('damaged settings fall back to the defaults', async () => {
-  const p = await open(page('body{background:#fff}'), { settings: { mode: 9, warm: 'junk', times: 'x', exclude: '(((', dayNight: '7|8' } });
+  const p = await open(page('body{background:#fff}'), { settings: { mode: 9, warm: 'junk', contrast: 'x', photos: '', coverWait: 'soon', cover: true, times: 'x', exclude: '(((', dayNight: '7|8' } });
   assert.match(await p.filter(), /^brightness\(0\.\d+\) sepia\(0\.\d+\)$/);
   assert.deepEqual(p.errors, []);
   await p.close();

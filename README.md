@@ -66,11 +66,13 @@ Open your userscript manager's menu and choose **Settings**. The same menu turns
 | **Mode** | Dim, Warm or Invert, with sliders for the chosen one. Invert also has **Keep original hues** and a list of elements to leave alone, as CSS selectors |
 | **Day and night** | When day and night start, whether to stay on during the day, and a different mode for the night |
 | **All sites** | **Skip sites that are already dark**, **Only when the browser is in dark mode**, and the list of saved sites |
+| **Experimental** | **Hide pages until they are ready**, **Photo brightness** (both Invert only) and **Contrast**. Off or neutral by default |
 
 ## How it works
 
 - **Is the page dark?** The script looks at 16 points of the window, finds the background behind each one and goes with the majority. A dark header, hero image or dialog backdrop doesn't count as the page. It checks right before a frame is painted, and again when the page's theme, style sheets or address change.
 - **What shouldn't be inverted?** In Invert mode only, it goes through the page's elements in idle time, in slices of about 5 ms. On a Wikipedia article with 10,000 elements that took 25 ms in total, and frame times didn't change. Dim and Warm skip this step.
+- **What does "Hide pages until they are ready" do?** It shows a plain dark layer until the page's style sheets are in, its theme is known and the pictures in view have been checked, then fades it out. It never stays longer than the limit you set, 2 seconds by default. The script can't change what the browser shows before the page's first frame, so a blank tab can still be white for a moment.
 - **What does it store?** Settings, in your userscript manager. For sites that turned out to be dark, also a one-letter note in that site's own storage, which goes away when you clear the site's data.
 
 ## Compatibility
@@ -146,6 +148,7 @@ npm test                         # syntax check plus browser tests
 | `src/page-theme.js` | Decides whether the page is already dark |
 | `src/page-style.js` | The page filter and its stylesheet |
 | `src/elements.js` | Scans elements in Invert mode |
+| `src/cover.js` | Experimental: hides the page while it loads |
 | `src/watcher.js` | When to look at the page again |
 | `src/menu.js`, `src/settings-panel.js` | Userscript menu and settings panel |
 | `src/main.js` | Entry point |
@@ -168,7 +171,7 @@ All modules share one function scope, so a name declared in one is visible in th
 
 Inspired by [Dark Mode (护眼模式)](https://github.com/XIU2/UserScript) by [X.I.U](https://github.com/XIU2), and started from its code. The three modes, the day and night settings and a few site fixes come from there; the interface and the detection are new.
 
-Ideas from [Dark Reader](https://github.com/darkreader/darkreader) (sampling the page to find its theme) and [Midnight Lizard](https://github.com/Midnight-Lizard/Midnight-Lizard) (processing visible elements first). No code from either is included.
+Ideas from [Dark Reader](https://github.com/darkreader/darkreader) (sampling the page to find its theme, a dark layer while a page loads) and [Midnight Lizard](https://github.com/Midnight-Lizard/Midnight-Lizard) (processing visible elements first, image brightness). No code from either is included.
 
 ## License
 
