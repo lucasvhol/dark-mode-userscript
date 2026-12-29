@@ -7,11 +7,11 @@
 **Dim, warm or darken every website, and leave the ones that are already dark alone.**
 
 [![CI](https://github.com/lucasvhol/dark-mode-userscript/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lucasvhol/dark-mode-userscript/actions/workflows/ci.yml)
-[![License: GPL-3.0](https://img.shields.io/github/license/lucasvhol/dark-mode-userscript?color=f5a524)](LICENSE)
-[![Userscript](https://img.shields.io/badge/Userscript-install-f5a524)](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dist/dark-mode.user.js)
-[![Last commit](https://img.shields.io/github/last-commit/lucasvhol/dark-mode-userscript?color=1f2429)](https://github.com/lucasvhol/dark-mode-userscript/commits/main)
+[![Version](https://img.shields.io/github/package-json/v/lucasvhol/dark-mode-userscript?label=version&color=f5a524)](package.json)
+[![License](https://img.shields.io/github/license/lucasvhol/dark-mode-userscript?color=f5a524)](LICENSE)
+[![Userscript](https://img.shields.io/badge/userscript-install-f5a524)](https://raw.githubusercontent.com/lucasvhol/dark-mode-userscript/main/dist/dark-mode.user.js)
 
-[Install](#quick-install) · [Modes](#modes) · [Features](#features) · [Settings](#settings) · [How it works](#how-it-works) · [Known limitations](#known-limitations) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Install](#install) · [Features](#features) · [Settings](#settings) · [How it works](#how-it-works) · [Compatibility](#compatibility) · [Known limitations](#known-limitations) · [FAQ](#faq) · [Development](#development)
 
 </div>
 
@@ -21,9 +21,9 @@ Dark Mode Userscript puts one light filter over the whole page instead of rewrit
 
 Everything is set in a small panel with a live preview. Nothing leaves your browser: the script makes no network requests and keeps its settings in your userscript manager.
 
-## Quick install
+## Install
 
-1. Install a userscript manager: [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/).
+1. Install a userscript manager: [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
 2. On Chrome or Edge, turn on **Allow user scripts** for the manager in `chrome://extensions` → **Details**.
 3. Open this link and confirm:
 
@@ -36,18 +36,10 @@ Your manager checks this repository for updates on its own.
 > [!IMPORTANT]
 > Use one dark mode at a time. Turn off Dark Reader, [Dark Background and Light Text](https://github.com/lucasvhol/Dark-Background-and-Light-Text-for-Chrome) or X.I.U's original script first, or pages get darkened twice.
 
-## Modes
-
-| Mode | What it does | Good for |
-|---|---|---|
-| **Dim** | Lowers the brightness | Keeping every color as the site made it |
-| **Warm** | Lowers the brightness and adds a warm tint. The default | Reading in the evening |
-| **Invert** | Turns light pages dark, and keeps photos, videos and hues as they were | A real dark theme on sites without one |
-
 ## Features
 
 | Area | What you get |
-|---|---|
+| :--- | :--- |
 | **Theme detection** | Finds dark pages by looking at them, not by guessing from class names. Notices when a site changes its theme later, and remembers the answer so the next visit starts without a flash. |
 | **Pictures** | Photos and videos keep their colors in Invert, including CSS backgrounds and pictures inside web components. Icons and dark see-through logos are inverted, so they stay visible. |
 | **Dark areas** | Code blocks, dark headers and dark sections stay dark instead of turning into bright boxes. |
@@ -56,12 +48,20 @@ Your manager checks this repository for updates on its own.
 | **Day and night** | Separate strengths for day and night, your own hours, and a different mode at night if you want one. |
 | **Per site** | Auto, On or Off for each site, from the panel or the manager's menu. |
 
+### Modes
+
+| Mode | What it does | Good for |
+| :--- | :--- | :--- |
+| **Dim** | Lowers the brightness | Keeping every color as the site made it |
+| **Warm** | Lowers the brightness and adds a warm tint. The default | Reading in the evening |
+| **Invert** | Turns light pages dark, and keeps photos, videos and hues as they were | A real dark theme on sites without one |
+
 ## Settings
 
 Open your userscript manager's menu and choose **Settings**. The same menu turns the current site on or off and switches the mode. Changes apply at once, without a reload.
 
 | Section | Contains |
-|---|---|
+| :--- | :--- |
 | **This site** | **Auto** skips the site if it is dark, **On** always filters it, **Off** never does |
 | **Mode** | Dim, Warm or Invert, with sliders for the chosen one. Invert also has **Keep original hues** and a list of elements to leave alone, as CSS selectors |
 | **Day and night** | When day and night start, whether to stay on during the day, and a different mode for the night |
@@ -76,7 +76,7 @@ Open your userscript manager's menu and choose **Settings**. The same menu turns
 ## Compatibility
 
 | Platform | Support |
-|---|---|
+| :--- | :--- |
 | Chrome with Violentmonkey | Tested |
 | Edge, Brave and other Chromium browsers | Not tested, should work like Chrome |
 | Tampermonkey | Not tested, should work |
@@ -91,12 +91,10 @@ Open your userscript manager's menu and choose **Settings**. The same menu turns
 - **Embedded frames** are filtered with the page, but the script doesn't look inside. Photos in them look like negatives in Invert. Video players are recognized and left alone.
 - **Browser pages**, such as `chrome://` and the extension stores, are off limits to userscripts.
 
-## Troubleshooting
+## FAQ
 
 <details>
 <summary><b>Nothing changes after installing</b></summary>
-
-<br>
 
 Reload the page: tabs that were open before, and sometimes the first page right after, don't have the script yet. On Chrome or Edge, check that **Allow user scripts** is on for your manager in `chrome://extensions` → **Details**.
 
@@ -105,16 +103,12 @@ Reload the page: tabs that were open before, and sometimes the first page right 
 <details>
 <summary><b>A site is filtered although it is dark, or the other way around</b></summary>
 
-<br>
-
 Open the settings and set the site to **Off** or **On**. Then please [open an issue](https://github.com/lucasvhol/dark-mode-userscript/issues) with the address, so the detection can be improved.
 
 </details>
 
 <details>
 <summary><b>A picture or area looks wrong in Invert</b></summary>
-
-<br>
 
 Add a CSS selector for it under **Mode** → **Elements to leave alone**. Clearing that box brings back the default list.
 
@@ -123,15 +117,15 @@ Add a CSS selector for it under **Mode** → **Elements to leave alone**. Cleari
 <details>
 <summary><b>Start over with the default settings</b></summary>
 
-<br>
-
 Open the settings and press **Reset settings** at the bottom. Your saved sites are kept.
 
 </details>
 
 ## Development
 
-`scripts/build.py` joins the files in `src/` into `dist/dark-mode.user.js`. Edit `src/`, never `dist/`: the build overwrites it. The built file is committed so it can be installed straight from GitHub. Tests run it at document start in your installed Chrome, because theme detection needs a browser that really lays out the page.
+`scripts/build.py` joins the files in `src/` into `dist/`. Edit `src/`, never `dist/`: the build overwrites it. The built files are committed so they can be installed straight from GitHub, and CI fails when they are out of date.
+
+Tests run it at document start in your installed Chrome, because theme detection needs a browser that really lays out the page.
 
 ```bash
 npm install
@@ -140,8 +134,10 @@ python scripts/build.py --check  # verify the built file is current (CI)
 npm test                         # syntax check plus browser tests
 ```
 
+### Project structure
+
 | Path | Purpose |
-|---|---|
+| :--- | :--- |
 | `src/modules.json` | Module list and order; add new files here |
 | `src/header.js` | Metadata block and credits |
 | `src/settings.js` | Defaults, storage and validation, rules per site |
@@ -161,7 +157,7 @@ npm test                         # syntax check plus browser tests
 
 All modules share one function scope, so a name declared in one is visible in the others.
 
-Rules for contributors:
+### Contributing
 
 - Read styles and sizes in idle time or right before a frame, never in a loop that also writes to the page.
 - Don't put a filter on an element without `canFilter()`. Filters move fixed elements and trap menus.
