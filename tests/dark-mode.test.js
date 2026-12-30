@@ -243,7 +243,7 @@ test('site fixes: apply on the sites in the list, and only when turned on', asyn
 test('site fixes: their page colours do not confuse the theme detection', async () => {
   // This entry makes <body> white and <html> black. Both have to be judged by the site's own colours.
   for (const [css, isDark] of [['body{background:#111;color:#eee}', true], ['body{background:#eee}', false]]) {
-    const p = await open(page(css), { settings: FIXED, address: 'http://mspaintadventures.ru/' });
+    const p = await open(page(css), { settings: FIXED, address: 'https://mspaintadventures.ru/' });
     assert.equal(await p.filter() === 'none', isDark, css);
     await p.close();
   }
