@@ -3,6 +3,7 @@
   "time-of-day.js",
   "colors.js",
   "page-theme.js",
+  "site-fixes.js",
   "page-style.js",
   "elements.js",
   "cover.js",

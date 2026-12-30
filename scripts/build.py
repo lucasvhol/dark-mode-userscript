@@ -12,6 +12,8 @@ import json
 import sys
 from pathlib import Path
 
+from site_fixes import license_text, site_fixes
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 OUT = ROOT / "dist" / "dark-mode.user.js"
@@ -26,6 +28,9 @@ def package_version() -> str:
 def build() -> str:
     header = (SRC / "header.js").read_text(encoding="utf-8").replace("{{VERSION}}", package_version())
     body = "\n".join((SRC / name).read_text(encoding="utf-8") for name in MODULES)
+    # A JSON string inside a JavaScript string; both are ASCII, so no character can end the literal early.
+    body = body.replace("{{DARK_READER_LICENSE}}", license_text())
+    body = body.replace("{{SITE_FIXES}}", json.dumps(json.dumps(site_fixes(), separators=(",", ":"))))
     return f"{header}\n(() => {{\n'use strict';\n\n{body}}})();\n"
 
 

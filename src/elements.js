@@ -11,7 +11,7 @@ const scanner = (() => {
     const MIN_AREA = 20000, MIN_PHOTO_AREA = 10000, ISLAND = .45; // px², px², lightness
     const idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 500 }) : fn => setTimeout(() => fn({ timeRemaining: () => 0, didTimeout: true }), 50);
     const roots = new Set(); // shadow roots found so far
-    let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude;
+    let on = false, seen = new WeakSet(), queue = [], working = false, sheet, sheetCss = '', exclude, leave;
     const PSEUDO = ['before', 'after'];
     const painted = new WeakSet(); // elements with a picture in ::before or ::after
     const pictures = new WeakSet(); // elements marked because of a picture, not because they are dark
@@ -66,6 +66,7 @@ const scanner = (() => {
         if (SKIP.test(el.tagName)) return false;
         if (el.firstChild && !el.firstElementChild && INLINE.test(el.tagName) && el.tagName !== 'A') return false; // a bit of text; about half of a typical page. Links can be whole tiles.
         if (el.shadowRoot) addRoot(el.shadowRoot);
+        if (leave && el.matches(leave)) return true; // a site fix says that it belongs to the inverted page
         if (el.matches(exclude)) {
             if (!MEDIA_TAG.test(el.tagName) || el.tagName === 'IMG') watch(el, 'img');
             return false;
@@ -283,7 +284,7 @@ const scanner = (() => {
     return {
         start() {
             setSheet(`@media screen {${elementCss()}}`);
-            if (exclude !== excludeSelector()) { exclude = excludeSelector(); seen = new WeakSet(); if (on) this.rescan(); }
+            if (exclude !== excludeSelector() || leave !== leaveSelector()) { exclude = excludeSelector(); leave = leaveSelector(); seen = new WeakSet(); if (on) this.rescan(); }
             if (on || !document.body) return;
             on = true;
             for (const root of roots) mutations.observe(root, { childList: true, subtree: true });
